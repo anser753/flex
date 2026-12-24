@@ -1,4 +1,4 @@
-const nameKey='flex-v1.1.4', urls=['flex.html','flex.webmanifest','flex192.png','flex512.png'].map(x=>new URL(x,self.location).href)
+const nameKey='flex-v1.1.5', urls=['./','index.html','flex.webmanifest','flex192.png','flex512.png'].map(x=>new URL(x,self.location).href)
 self.oninstall=e=>e.waitUntil(caches.open(nameKey).then(c=>c.addAll(urls)).then(()=>self.skipWaiting()))
 self.onactivate=e=>e.waitUntil(self.clients.claim())
 self.onfetch=e=>{
