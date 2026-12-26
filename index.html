@@ -547,7 +547,7 @@ function applyMark(input,index){
  $('feedback').textContent=pack.hint
 }
 
-const $=id=>document.getElementById(id),version='1.3.0'
+const $=id=>document.getElementById(id),version='1.3.1'
 let pack,words,key,state,mode='tables',current,done=false,n=0,right=0
 const sessions={}
 function loadLanguage(code){
@@ -692,7 +692,8 @@ function showCard(){
  function mark(reveal){
  const typed=input.value.trim()
  if(!typed&&!reveal){input.focus();return}
- const matches=strict=>slot.answers.some(a=>norm(a,strict)===norm(typed,strict))
+ const accepted=pack===greek?[...slot.answers,...slot.display.split(' / ').filter(x=>x.endsWith('(ν)'))]:slot.answers
+ const matches=strict=>accepted.some(a=>norm(a,strict)===norm(typed,strict))
  const ok=!reveal&&matches(state.strict)
  Object.assign(current,{typed,ok,reveal,accent:matches(false)})
  done=true;n++;if(ok)right++
