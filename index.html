@@ -74,12 +74,24 @@ body.grc{--blue:#104e89;--red:#105799}
 .grc .keys button:last-child{font-family:system-ui;font-size:22px}
 @media(max-width:820px){body>header .wrap{justify-content:center;gap:0;padding-top:6px}body>header nav{width:100%;justify-content:space-between}#language{font-size:14px}body>header nav button{padding:10px 4px}#bar button,#bar select{padding-inline:6px}.grc #bar select{max-width:33vw}.grc .keys button{min-width:0;flex:1;padding:6px 0}.grc .keys{gap:4px}}
 
-#moods details{margin:10px 0;border:1px solid var(--line);border-radius:9px;padding:10px}
-#moods summary{cursor:pointer;font:21px Georgia;padding:4px}
-#moods summary small{float:right}
-#moods .toggle{background:#edf4fa;color:#104e89;border:none;padding:7px 10px;margin-top:10px;font-size:14px}
-#moods .toggle[aria-pressed=true]{background:#105799;color:white}
-#moods .voice{margin-top:6px;border-top:1px solid var(--line)}
+
+.formBuilder .quick{gap:6px}
+.formBuilder .quick button{padding:7px 14px;font-size:14px}
+.axis{margin:10px 0}
+.axis b{font-size:14px}
+.axis [data-all]{background:none;border:0;color:#105799;font-size:13px;padding:7px 2px}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.chips button{font-size:14px;padding:7px 1px;min-height:38px}
+.chips button[aria-pressed=true]{background:#105799;color:white;border-color:#105799}
+.formBuilder .muted,#matrix small{font-size:13px;line-height:1.4}
+#matrix{padding:9px 0 0;border-top:1px solid var(--line)}
+.miniGrid{display:grid;gap:3px;align-items:center;font-size:13px;margin-bottom:7px}
+.miniGrid b{text-align:center;font-size:12px}
+.miniGrid button{padding:0;height:34px;border-radius:5px;color:#105799}
+.miniGrid button[aria-pressed=true]{background:#dfedfa;border-color:#c2d9ec;font-weight:700}
+.miniGrid button:disabled{background:#f1f0ed;border-color:transparent}
+#picker:has(.formBuilder) header,#picker:has(.formBuilder) aside{padding:10px 15px;z-index:2}
+@media(max-width:400px){.chips button{font-size:13px}.miniGrid span{font-size:12px}.miniGrid b{font-size:11px}.formBuilder{padding:10px}}
 #dimensions fieldset{border:1px solid var(--line);margin:15px 0 0;border-radius:8px}
 #dimensions label{display:flex;align-items:center;gap:4px;font-size:14px;padding:3px 0}
 .grc .part{grid-column:1/-1}
@@ -446,62 +458,86 @@ function migrateGreek(){
 function matchesFilter(slot,filters){
  return !filters||['num','g','c'].every(k=>slot[k]===undefined||filters[k].includes(slot[k]))
 }
+const axes={m:moods,t:tenses,v:{a:'Active',m:'Middle',p:'Passive'}}
+function inGrid(s,grid){
+ return grid.m.includes(s.m)&&grid.t.includes(s.t)&&!grid.off.includes(s.m+s.t)&&
+ (s.v==='b'?grid.v.includes('m')||grid.v.includes('p'):grid.v.includes(s.v))
+}
 function greekPicker(){
  const d=$('picker'),ws=mode==='cards'?scope():[state.word]
  const possible=greek.sets.filter(s=>available(s,ws))
- const choices=new Set(selected().map(s=>s.id))
+ const original=selected().map(s=>s.id)
+ const grid=structuredClone(state.grid||{m:[],t:[],v:[],off:[]})
+ let legacy=!state.grid
+ if(legacy){
+ const old=greek.sets.filter(s=>original.includes(s.id))
+ for(const k in axes)grid[k]=Object.keys(axes[k]).filter(x=>old.some(s=>s[k]===x||k==='v'&&s.v==='b'&&x!=='a'))
+ for(const m of grid.m)for(const t of grid.t)if(!old.some(s=>s.m===m&&s.t===t))grid.off.push(m+t)
+ }
  const filters=structuredClone(state.filters)
  const dims={num:numbers,g:genders,c:cases}
- const group=(key,list)=>'<fieldset><legend>'+({num:'Number',g:'Participle gender',c:'Participle case'})[key]+'</legend><div class="row">'+list.map((x,i)=>'<label><input type="checkbox" data-dim="'+key+'" value="'+i+'" '+(filters[key].includes(i)?'checked':'')+'>'+x+'</label>').join('')+'</div></fieldset>'
- d.innerHTML='<header class="row"><h2>Forms</h2><button id="cancel">Cancel</button></header><div class="body"><div class="row quick"><button>Basics</button><button>All</button><button>Clear</button></div><p class="muted">Choose a whole mood, a voice or individual tenses.</p><div id="moods"></div><div id="dimensions">'+Object.entries(dims).map(([k,v])=>group(k,v)).join('')+'</div></div><aside class="row"><span id="count"></span><button class="primary" id="apply">Apply</button></aside>'
+ const dimensions=Object.entries(dims).map(([key,list])=>`<fieldset><legend>${{num:'Number',g:'Participle gender',c:'Participle case'}[key]}</legend><div class="row">${list.map((x,i)=>`<label><input type="checkbox" data-dim="${key}" value="${i}">${x}</label>`).join('')}</div></fieldset>`).join('')
+ const controls=Object.entries(axes).map(([k,list])=>`<div class="axis"><div class="row spread"><b>${{m:'Mood or form',t:'Tense',v:'Voice'}[k]}</b><button data-all="${k}"></button></div><div class="chips">${Object.entries(list).map(([x,title])=>`<button data-axis="${k}" value="${x}">${title}</button>`).join('')}</div></div>`).join('')
+ d.innerHTML=`<header class="row"><h2>Forms</h2><button id="cancel">Cancel</button></header><div class="body formBuilder"><div class="quick row"><button>Basics</button><button>All</button><button>Clear</button></div>${controls}<p class="muted">Middle and passive each include shared forms, counted once.</p><div id="matrix"></div><div id="dimensions">${dimensions}</div></div><aside class="row"><span id="count" aria-live="polite"></span><button class="primary" id="apply">Apply</button></aside>`
  $('cancel').onclick=()=>d.close()
- const groups=[]
- for(const [m,mood] of Object.entries(moods)){
- const list=possible.filter(s=>s.m===m)
- if(!list.length)continue
- const index=groups.push(list)-1
- const div=document.createElement('details')
- div.open=list.some(s=>choices.has(s.id))
- div.innerHTML='<summary>'+mood+' <small></small></summary><button class="toggle" data-toggle="'+index+'">All '+mood.toLowerCase()+' forms</button>'+Object.entries(voices).map(([v,title])=>{
- const subset=list.filter(s=>s.v===v)
- if(!subset.length)return ''
- return '<div class="voice"><button class="toggle" data-toggle="'+(groups.push(subset)-1)+'">'+title+'</button><div class="choices">'+subset.map(s=>'<label><input type="checkbox" data-form="'+s.id+'">'+s.title+'</label>').join('')+'</div></div>'
- }).join('')
- $('moods').append(div)
- }
+ const chosen=()=>possible.filter(s=>legacy?original.includes(s.id):inGrid(s,grid))
  function update(){
- const chosen=possible.filter(s=>choices.has(s.id))
- d.querySelectorAll('[data-form]').forEach(el=>el.checked=choices.has(el.dataset.form))
- d.querySelectorAll('[data-toggle]').forEach(el=>{
- const group=groups[el.dataset.toggle],sum=group.filter(x=>choices.has(x.id)).length
- el.setAttribute('aria-pressed',String(sum===group.length))
- if(el.previousElementSibling?.tagName==='SUMMARY')el.previousElementSibling.querySelector('small').textContent=sum+' / '+group.length
+ const active=chosen()
+ d.querySelectorAll('[data-axis]').forEach(el=>el.setAttribute('aria-pressed',grid[el.dataset.axis].includes(el.value)))
+ d.querySelectorAll('[data-all]').forEach(el=>{
+ const k=el.dataset.all
+ el.textContent=grid[k].length===Object.keys(axes[k]).length?'Clear all':'Select all'
+ el.setAttribute('aria-label',el.textContent+' '+({m:'moods',t:'tenses',v:'voices'})[k])
  })
- d.querySelectorAll('[data-dim]').forEach(el=>{el.checked=filters[el.dataset.dim].includes(+el.value);el.closest('fieldset').hidden=el.dataset.dim==='num'?!chosen.some(s=>s.m!=='n'):!chosen.some(s=>s.m==='t')})
- const count=ws.reduce((a,w)=>a+chosen.reduce((b,s)=>b+(greek.entries[w].sets[s.id]||[]).filter(x=>matchesFilter(x,filters)).length,0),0)
- $('count').textContent=count+' forms'
+ const ms=Object.keys(moods).filter(m=>grid.m.includes(m)),ts=Object.keys(tenses).filter(t=>grid.t.includes(t))
+ const short={i:'Ind',s:'Sub',o:'Opt',c:'Imp',n:'Inf',t:'Part'}
+ const cell=(m,t)=>{
+ const valid=possible.some(s=>s.m===m&&s.t===t&&inGrid(s,{...grid,off:[]}))
+ const on=active.some(s=>s.m===m&&s.t===t)
+ return `<button data-cell="${m+t}" aria-label="${moods[m]} · ${tenses[t]}" ${valid?'':'disabled'} aria-pressed="${on}">${on?'✓':valid?'＋':'–'}</button>`
+ }
+ $('matrix').innerHTML=ms.length&&ts.length&&grid.v.length?`<div class="miniGrid" style="grid-template-columns:minmax(78px,1.8fr) repeat(${ms.length},minmax(0,1fr))"><b></b>${ms.map(m=>`<b title="${moods[m]}">${short[m]}</b>`).join('')}${ts.map(t=>`<span>${tenses[t]}</span>`+ms.map(m=>cell(m,t)).join('')).join('')}</div><small>Tap a cell to include or exclude it. A dash means unavailable.</small>`:'<small>Choose at least one mood or form, tense and voice.</small>'
+ d.querySelectorAll('[data-dim]').forEach(el=>{el.checked=filters[el.dataset.dim].includes(+el.value);el.closest('fieldset').hidden=el.dataset.dim==='num'?!active.some(s=>s.m!=='n'):!active.some(s=>s.m==='t')})
+ const count=ws.reduce((a,w)=>a+active.reduce((b,s)=>b+(greek.entries[w].sets[s.id]||[]).filter(x=>matchesFilter(x,filters)).length,0),0)
+ $('count').textContent=count+' '+(count===1?'form':'forms')
  $('apply').disabled=!count||[...d.querySelectorAll('fieldset:not([hidden])')].some(el=>!el.querySelector(':checked'))
  }
  d.onchange=({target:el})=>{
- if(el.dataset.form)el.checked?choices.add(el.dataset.form):choices.delete(el.dataset.form)
  if(el.dataset.dim){const k=el.dataset.dim;filters[k]=dims[k].map((_,i)=>i).filter(i=>d.querySelector('[data-dim="'+k+'"][value="'+i+'"]').checked)}
  update()
  }
- d.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>{
- const all=b.getAttribute('aria-pressed')==='true'
- groups[b.dataset.toggle].forEach(s=>all?choices.delete(s.id):choices.add(s.id));update()
- })
- d.querySelectorAll('.quick button').forEach(b=>b.onclick=()=>{
- choices.clear()
- if(b.textContent!=='Clear'){
- possible.filter(s=>b.textContent==='All'||(s.m==='i'&&'pia'.includes(s.t)&&('a'===s.v||!possible.some(x=>x.m==='i'&&x.t===s.t&&x.v==='a')))).forEach(s=>choices.add(s.id))
- for(const k in dims)filters[k]=dims[k].map((_,i)=>i)
+ function toggle(k,x){grid[k]=grid[k].includes(x)?grid[k].filter(v=>v!==x):[...grid[k],x]}
+ d.querySelector('.formBuilder').onclick=({target:b})=>{
+ if(!b.matches('button'))return
+ legacy=false
+ const {axis,all,cell}=b.dataset
+ if(axis){
+ toggle(axis,b.value)
+ if(axis!=='v')grid.off=grid.off.filter(c=>c[axis==='m'?0:1]!==b.value)
+ }else if(all){
+ const keys=Object.keys(axes[all])
+ grid[all]=grid[all].length===keys.length?[]:keys
+ if(all!=='v')grid.off=[]
+ }else if(cell)toggle('off',cell)
+ else{
+ const basics=b.textContent==='Basics',every=b.textContent==='All'
+ const basicVoice=possible.some(s=>s.m==='i'&&s.t==='p'&&s.v==='a')?['a']:['m']
+ for(const k in axes)grid[k]=every?Object.keys(axes[k]):basics?{m:['i'],t:['p','i','a'],v:basicVoice}[k]:[]
+ grid.off=[]
+ if(every||basics)for(const k in dims)filters[k]=dims[k].map((_,i)=>i)
  }
  update()
- })
- $('apply').onclick=()=>{for(const k in dims)if(!filters[k].length)filters[k]=dims[k].map((_,i)=>i);state.filters=filters;state.sets=[...choices];d.close();resetDeck()}
+ if(cell)d.querySelector('[data-cell="'+cell+'"]').focus({preventScroll:true})
+ }
+ $('apply').onclick=()=>{
+ for(const k in dims)if(!filters[k].length)filters[k]=dims[k].map((_,i)=>i)
+ state.filters=filters
+ if(!legacy){state.grid=grid;state.sets=greek.sets.filter(s=>inGrid(s,grid)).map(s=>s.id)}
+ d.close();resetDeck()
+ }
  update();d.showModal();d.scrollTop=0
 }
+
 function partTable(e,s){
  const rows=e.sets[s.id].filter(x=>matchesFilter(x,state.filters))
  const gs=state.filters.g
@@ -547,7 +583,7 @@ function applyMark(input,index){
  $('feedback').textContent=pack.hint
 }
 
-const $=id=>document.getElementById(id),version='1.3.1'
+const $=id=>document.getElementById(id),version='1.4.0'
 let pack,words,key,state,mode='tables',current,done=false,n=0,right=0
 const sessions={}
 function loadLanguage(code){
@@ -577,7 +613,7 @@ function save(){
 }
 
 const available=(s,ws)=>ws.some(w=>pack.entries[w].sets[s.id])
-function isBasic(x){return pack===greek&&pack.defaults.every(k=>state.sets.includes(k))&&['ipm','iim','iam'].includes(x.id)&&(mode==='cards'?scope():[state.word]).some(w=>!pack.entries[w].sets[x.id.slice(0,2)+'a']&&pack.entries[w].sets[x.id])}
+function isBasic(x){return !state.grid&&pack===greek&&pack.defaults.every(k=>state.sets.includes(k))&&['ipm','iim','iam'].includes(x.id)&&(mode==='cards'?scope():[state.word]).some(w=>!pack.entries[w].sets[x.id.slice(0,2)+'a']&&pack.entries[w].sets[x.id])}
 const selected=()=>pack.sets.filter(x=>(state.sets.includes(x.id)||isBasic(x))&&available(x,mode==='cards'?scope():[state.word]))
 const scope=()=>state.selection.length?state.selection:[state.word]
 function deck(){
@@ -624,12 +660,16 @@ $('main').addEventListener('change',event=>{
  save()
 })
 function render(){
- if(mode!=='stats'&&!selected().length) {state.sets=[...new Set([...state.sets,...pack.defaults,...(pack===greek?['ipm']:[])])];save()}
+ if(mode!=='stats'&&!state.grid&&!selected().length){state.sets=[...new Set([...state.sets,...pack.defaults,...(pack===greek?['ipm']:[])])];save()}
  const e=pack.entries[state.word],quiz=mode==='cards',history=mode==='stats'
  const selector=quiz?'<button onclick="pick(true)">'+(state.selection.length?(scope().length===1?scope()[0]:scope().length+' '+pack.plural):state.word)+' ▾</button>':'<select aria-label="'+pack.single+'" onchange="state.word=this.value;resetDeck()">'+words.map(w=>'<option '+(w===state.word?'selected':'')+'>'+w+'</option>').join('')+'</select>'
  $('bar').hidden=history
  $('bar').innerHTML='<div class="wrap"><div class="row">'+selector+'<button onclick="pick(false)">'+pack.category+' · '+selected().length+' ▾</button></div>'+(quiz?'<span class="muted">'+deck().length+' forms in practice</span>':'<button class="primary" onclick="practice()">Quiz me →</button>')+'</div>'
  if(history)return progress()
+ if(!selected().length){
+ $('main').innerHTML='<section id="quiz"><h2>No matching forms</h2><p>Choose another verb or adjust your selection.</p><button class="primary" style="margin-top:16px" onclick="pick(false)">Choose forms</button></section>'
+ return
+ }
  if(quiz)return showCard()
  $('main').innerHTML=`<div class="hero row"><div><div class="tag">${pack.label}</div><div class="row"><h1>${e.word}</h1><span class="translation">${e.meaning}</span></div></div><div class="muted">${pack.noteTitle} &nbsp; <b>${e.note}</b></div></div>
  ${pack===greek?principalParts(e):''}
